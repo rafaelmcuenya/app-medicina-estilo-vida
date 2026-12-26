@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Container from "@/components/layout/Container";
 import Button from "@/components/ui/Button";
+import { createClient } from "@/lib/supabase/client";
 
 const etapas = [
   {
@@ -53,6 +54,7 @@ const etapas = [
 
 export default function Anamnese() {
   const router = useRouter();
+  const supabase = createClient();
 
   const [etapaAtual, setEtapaAtual] = useState(1);
 
@@ -63,6 +65,7 @@ export default function Anamnese() {
 
   const [respostas, setRespostas] = useState<Record<number, string>>({});
   const [mensagemErro, setMensagemErro] = useState("");
+  const [salvando, setSalvando] = useState(false);
 
   function formatarTelefone(valor: string) {
     const numeros = valor.replace(/\D/g, "").slice(0, 11);
@@ -96,11 +99,7 @@ export default function Anamnese() {
       }
     }
 
-    if (
-      etapaAtual >= 2 &&
-      etapaAtual <= 4 &&
-      !respostas[etapaAtual]
-    ) {
+    if (etapaAtual >= 2 && etapaAtual <= 4 && !respostas[etapaAtual]) {
       setMensagemErro("Selecione uma opção para continuar.");
       return false;
     }
@@ -109,13 +108,64 @@ export default function Anamnese() {
     return true;
   }
 
+  async function salvarAnamnese() {
+    setSalvando(true);
+    setMensagemErro("");
+
+    const {
+      data: { user },
+      error: userError,
+    } = await supabase.auth.getUser();
+
+    if (userError || !user) {
+      setMensagemErro("Você precisa estar logado para concluir.");
+      setSalvando(false);
+      return;
+    }
+
+    // Atualiza perfil
+    const { error: profileError } = await supabase
+      .from("profiles")
+      .upsert({
+        id: user.id,
+        nome: nome.trim(),
+        telefone,
+        idade: Number(idade),
+        sexo,
+      });
+
+    if (profileError) {
+      setMensagemErro("Erro ao salvar perfil: " + profileError.message);
+      setSalvando(false);
+      return;
+    }
+
+    const { error: anamneseError } = await supabase
+      .from("anamneses")
+      .insert({
+        user_id: user.id,
+        alimentacao: respostas[2],
+        atividade_fisica: respostas[3],
+        sono: respostas[4],
+      });
+
+    if (anamneseError) {
+      setMensagemErro("Erro ao salvar anamnese: " + anamneseError.message);
+      setSalvando(false);
+      return;
+    }
+
+    setSalvando(false);
+    router.push("/menu");
+  }
+
   function handleProximo() {
     if (!validarEtapa()) return;
 
     if (etapaAtual < 5) {
       setEtapaAtual(etapaAtual + 1);
     } else {
-      router.push("/menu");
+      salvarAnamnese();
     }
   }
 
@@ -198,9 +248,7 @@ export default function Anamnese() {
               <input
                 type="tel"
                 value={telefone}
-                onChange={(e) =>
-                  setTelefone(formatarTelefone(e.target.value))
-                }
+                onChange={(e) => setTelefone(formatarTelefone(e.target.value))}
                 placeholder="(00) 00000-0000"
                 className="w-full rounded-xl border border-medium-gray px-4 py-3 outline-none focus:border-primary"
               />
@@ -250,7 +298,7 @@ export default function Anamnese() {
           </div>
         )}
 
-        {/* ETAPAS 2, 3 E 4: PERGUNTAS DEMONSTRATIVAS */}
+        {/* ETAPAS 2, 3 E 4 */}
         {etapaAtual >= 2 && etapaAtual <= 4 && (
           <div>
             <p className="mb-4 font-semibold text-primary-dark">
@@ -283,10 +331,18 @@ export default function Anamnese() {
               <h2 className="mb-3 font-bold text-primary-dark">
                 Identificação
               </h2>
-              <p><strong>Nome:</strong> {nome}</p>
-              <p><strong>Telefone:</strong> {telefone}</p>
-              <p><strong>Idade:</strong> {idade}</p>
-              <p><strong>Sexo:</strong> {sexo}</p>
+              <p>
+                <strong>Nome:</strong> {nome}
+              </p>
+              <p>
+                <strong>Telefone:</strong> {telefone}
+              </p>
+              <p>
+                <strong>Idade:</strong> {idade}
+              </p>
+              <p>
+                <strong>Sexo:</strong> {sexo}
+              </p>
             </div>
 
             {[2, 3, 4].map((numero) => (
@@ -297,9 +353,7 @@ export default function Anamnese() {
                 <h2 className="mb-2 font-bold text-primary-dark">
                   {etapas[numero - 1].titulo}
                 </h2>
-                <p className="text-text-gray">
-                  {respostas[numero]}
-                </p>
+                <p className="text-text-gray">{respostas[numero]}</p>
               </div>
             ))}
 
@@ -311,14 +365,16 @@ export default function Anamnese() {
         )}
 
         {mensagemErro && (
-          <p className="mt-4 text-sm text-red-600">
-            {mensagemErro}
-          </p>
+          <p className="mt-4 text-sm text-red-600">{mensagemErro}</p>
         )}
 
         <div className="mt-auto flex flex-col gap-3 pt-10">
-          <Button onClick={handleProximo}>
-            {etapaAtual === 5 ? "Concluir cadastro" : "Continuar"}
+          <Button onClick={handleProximo} disabled={salvando}>
+            {salvando
+              ? "Salvando..."
+              : etapaAtual === 5
+                ? "Concluir cadastro"
+                : "Continuar"}
           </Button>
         </div>
 
