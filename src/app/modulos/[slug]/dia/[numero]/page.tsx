@@ -22,7 +22,7 @@ type DiaPageProps = {
 export default async function DiaPage({ params }: DiaPageProps) {
   const { slug, numero } = await params;
 
-  const modulo = buscarModulo(slug);
+  const modulo = await buscarModulo(slug);
   if (!modulo) notFound();
 
   const conteudo = buscarConteudoModulo(slug);

@@ -1,36 +1,97 @@
-
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-
 import Container from "@/components/layout/Container";
 import BottomNavigation from "@/components/layout/BottomNavigation";
-import { notificacoes } from "@/data/notificacoes";
+import { createClient } from "@/lib/supabase/client";
+
+type Notificacao = {
+  id: string;
+  titulo: string;
+  mensagem: string;
+  tipo: "modulo" | "prazo" | "geral";
+  criado_em: string;
+  lida: boolean;
+};
 
 export default function Notificacoes() {
-  const [avisos, setAvisos] = useState(notificacoes);
+  const supabase = createClient();
+  const [avisos, setAvisos] = useState<Notificacao[]>([]);
+  const [carregando, setCarregando] = useState(true);
 
-  function marcarComoLida(id: number) {
+  useEffect(() => {
+    async function carregar() {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      if (!user) {
+        setCarregando(false);
+        return;
+      }
+
+      const { data: notificacoes } = await supabase
+        .from("notificacoes")
+        .select("id, titulo, mensagem, tipo, criado_em")
+        .order("criado_em", { ascending: false });
+
+      const { data: lidas } = await supabase
+        .from("notificacoes_lidas")
+        .select("notificacao_id")
+        .eq("user_id", user.id);
+
+      const idsLidas = new Set((lidas ?? []).map((l) => l.notificacao_id));
+
+      setAvisos(
+        (notificacoes ?? []).map((n) => ({
+          ...n,
+          lida: idsLidas.has(n.id),
+        }))
+      );
+      setCarregando(false);
+    }
+
+    carregar();
+  }, [supabase]);
+
+  async function marcarComoLida(id: string) {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return;
+
+    await supabase
+      .from("notificacoes_lidas")
+      .upsert({ user_id: user.id, notificacao_id: id });
+
     setAvisos((atuais) =>
       atuais.map((aviso) =>
-        aviso.id === id
-          ? { ...aviso, lida: true }
-          : aviso
+        aviso.id === id ? { ...aviso, lida: true } : aviso
       )
     );
   }
 
-  function marcarTodasComoLidas() {
-    setAvisos((atuais) =>
-      atuais.map((aviso) => ({
-        ...aviso,
-        lida: true,
+  async function marcarTodasComoLidas() {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return;
+
+    const naoLidas = avisos.filter((a) => !a.lida);
+    if (naoLidas.length === 0) return;
+
+    await supabase.from("notificacoes_lidas").upsert(
+      naoLidas.map((a) => ({
+        user_id: user.id,
+        notificacao_id: a.id,
       }))
     );
+
+    setAvisos((atuais) => atuais.map((a) => ({ ...a, lida: true })));
   }
 
-  const naoLidas = avisos.filter((aviso) => !aviso.lida).length;
+  const naoLidas = avisos.filter((a) => !a.lida).length;
 
   return (
     <Container>
@@ -43,10 +104,7 @@ export default function Notificacoes() {
         </Link>
 
         <header className="mb-6">
-          <h1 className="text-2xl font-bold text-primary-dark">
-            Notificações
-          </h1>
-
+          <h1 className="text-2xl font-bold text-primary-dark">Notificações</h1>
           <p className="mt-2 text-sm text-text-gray">
             Você tem {naoLidas} notificações não lidas.
           </p>
@@ -62,52 +120,55 @@ export default function Notificacoes() {
           </button>
         )}
 
-        <div className="space-y-3">
-          {avisos.map((aviso) => (
-            <button
-              key={aviso.id}
-              type="button"
-              onClick={() => marcarComoLida(aviso.id)}
-              className={`w-full rounded-xl border p-4 text-left transition-colors ${
-                aviso.lida
-                  ? "border-medium-gray/60 bg-white"
-                  : "border-primary/30 bg-light-green"
-              }`}
-            >
-              <div className="flex items-start gap-3">
-                <span className="mt-1 text-xl">
-                  {aviso.tipo === "modulo"
-                    ? "📚"
-                    : aviso.tipo === "prazo"
-                      ? "⏰"
-                      : "🔔"}
-                </span>
+        {carregando ? (
+          <p className="py-10 text-center text-text-gray">Carregando...</p>
+        ) : (
+          <div className="space-y-3">
+            {avisos.map((aviso) => (
+              <button
+                key={aviso.id}
+                type="button"
+                onClick={() => marcarComoLida(aviso.id)}
+                className={`w-full rounded-xl border p-4 text-left transition-colors ${
+                  aviso.lida
+                    ? "border-medium-gray/60 bg-white"
+                    : "border-primary/30 bg-light-green"
+                }`}
+              >
+                <div className="flex items-start gap-3">
+                  <span className="mt-1 text-xl">
+                    {aviso.tipo === "modulo"
+                      ? "📚"
+                      : aviso.tipo === "prazo"
+                        ? "⏰"
+                        : "🔔"}
+                  </span>
 
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-start justify-between gap-2">
-                    <h2 className="font-bold text-primary-dark">
-                      {aviso.titulo}
-                    </h2>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-start justify-between gap-2">
+                      <h2 className="font-bold text-primary-dark">
+                        {aviso.titulo}
+                      </h2>
+                      {!aviso.lida && (
+                        <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-primary" />
+                      )}
+                    </div>
 
-                    {!aviso.lida && (
-                      <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-primary" />
-                    )}
+                    <p className="mt-2 text-sm leading-relaxed text-text-gray">
+                      {aviso.mensagem}
+                    </p>
+
+                    <p className="mt-3 text-xs text-text-gray">
+                      {new Date(aviso.criado_em).toLocaleDateString("pt-BR")}
+                    </p>
                   </div>
-
-                  <p className="mt-2 text-sm leading-relaxed text-text-gray">
-                    {aviso.mensagem}
-                  </p>
-
-                  <p className="mt-3 text-xs text-text-gray">
-                    {aviso.data}
-                  </p>
                 </div>
-              </div>
-            </button>
-          ))}
-        </div>
+              </button>
+            ))}
+          </div>
+        )}
 
-        {avisos.length === 0 && (
+        {!carregando && avisos.length === 0 && (
           <p className="py-10 text-center text-text-gray">
             Você não possui notificações.
           </p>

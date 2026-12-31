@@ -17,7 +17,7 @@ export default async function ModuloPage({
 }: ModuloPageProps) {
   const { slug } = await params;
 
-  const modulo = buscarModulo(slug);
+  const modulo = await buscarModulo(slug);
 
   if (!modulo) {
     notFound();

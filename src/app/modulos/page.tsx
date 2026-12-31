@@ -1,18 +1,16 @@
 import Link from "next/link";
-
 import Container from "@/components/layout/Container";
 import BottomNavigation from "@/components/layout/BottomNavigation";
-import { modulos } from "@/data/modulos";
+import { listarModulos } from "@/data/modulos";
 
-export default function Modulos() {
+export default async function Modulos() {
+  const modulos = await listarModulos();
+
   return (
     <Container>
       <section className="flex min-h-[80vh] flex-col">
         <header className="mb-6">
-          <h1 className="text-2xl font-bold text-primary-dark">
-            Meus Módulos
-          </h1>
-
+          <h1 className="text-2xl font-bold text-primary-dark">Meus Módulos</h1>
           <p className="mt-2 text-sm text-text-gray">
             Explore os módulos e avance em sua jornada de aprendizagem.
           </p>
@@ -28,20 +26,13 @@ export default function Modulos() {
               <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-light-green text-3xl">
                 📘
               </div>
-
               <div>
-                <h2 className="font-bold text-primary-dark">
-                  {modulo.nome}
-                </h2>
-
+                <h2 className="font-bold text-primary-dark">{modulo.nome}</h2>
                 <p className="mt-1 text-sm text-text-gray">
                   Módulo {modulo.numero}
                 </p>
               </div>
-
-              <span className="ml-auto text-xl text-primary">
-                →
-              </span>
+              <span className="ml-auto text-xl text-primary">→</span>
             </Link>
           ))}
         </div>
